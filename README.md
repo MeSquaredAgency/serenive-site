@@ -93,10 +93,15 @@ One-time setup in the Cloudflare dashboard:
 
 ## Photography
 
-Stand-in stock photography from Unsplash (free commercial licence) is in `public/assets/photos/`,
-graded toward the brand palette, at two sizes per image (`name.webp` and `name-sm.webp`). Sources
-are listed in `public/assets/photos/CREDITS.md`. Replace them with Serenive's own shoot, keeping
-the file names, or update the references in the pages.
+Photos are in `public/assets/photos/`, at two sizes per image (`name.webp` and `name-sm.webp`).
+Nine are the owners' own picks from Canva (Dec 2026): the hero, five of the treatment categories
+(hands & feet, signature rituals, mum-to-be, gentleman's domain, body/sauna), the home page "Plan
+your visit" photo, the Visit page's "Send us a message" photo and the Philosophy page's "Body and
+mind" photo. The rest (massage, facials, the gift card, the Instagram grid) are still stand-ins
+from Unsplash, graded toward the brand palette. Sources are listed in
+`public/assets/photos/CREDITS.md`. Several slots share a file (the gift card and the Instagram grid
+reuse stand-ins), so when swapping a photo, give it a new name and update the references for that
+slot rather than overwriting a file another slot uses.
 
 ## Swapping in photography
 
@@ -220,8 +225,8 @@ data uses `+61881824682`.
 ## Content needed from Serenive
 
 - Square booking link and the Square eGift card link, to set up on the owners' existing account.
-- The Canva stock images the owners already use, plus their own interim photos, until the
-  professional shoot.
+- Photos for the two categories still on Unsplash stand-ins (massage and facials), if the owners
+  have Canva picks for those too. Their first nine Canva images are in (Dec 2026).
 - Professional photography of the space, team and treatments to replace the stock images.
 
 ## House rules (Me²)

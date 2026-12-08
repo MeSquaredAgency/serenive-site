@@ -721,7 +721,7 @@ textarea.field { padding: 14px 16px; min-height: 140px; resize: vertical; }
 /* Phones: the hero becomes a cover, with the words set low and left */
 @media (max-width: 760px) {
   .hero { justify-content: flex-end; padding-top: calc(110px + env(safe-area-inset-top, 0px)); padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
-  .hero__backdrop { object-position: 64% 50%; }
+  .hero__backdrop { object-position: 40% 50%; }
   .hero__content { text-align: left; align-items: flex-start; gap: var(--space-4); }
   .hero__mark { width: 52px; margin-bottom: var(--space-2); }
   .hero .display { font-size: clamp(44px, 12.6vw, 64px); }
