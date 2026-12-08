@@ -12,8 +12,8 @@ is used under Canva's Content License.
 | hero-treatment-room | Home hero backdrop | None |
 | hands-feet-orchid | Hands & feet | None |
 | sauna-sage-towel | Body, sauna & spray tan | Towel recoloured from lavender to brand sage (#8c9b87), as asked |
-| gentlemans-back-massage | Gentleman's domain | Cropped to 4:5 portrait, as asked (from the close-up of the two options) |
-| mum-to-be-massage | Mum-to-be | Cropped to 4:5 portrait, as asked, keeping the bump and the therapist's hands |
+| gentlemans-massage | Gentleman's domain | The close-up of the two options. Full frame, with `object-position: 68% 50%` on each `<img>` so portrait slots frame the hands and his face, as asked; phones show the whole photo |
+| pregnancy-massage | Mum-to-be | Full frame, with `object-position: 20% 50%` on each `<img>` so portrait slots frame the bump and the therapist's hands, as asked; phones show the whole photo. The Canva original is only about 550px wide, so it is soft on phones: swap in a larger copy if there is one |
 | signature-ritual-tray | Signature spa rituals | None |
 | visit-lounge | Home, "Plan your visit" (the larger of the two photos) | None |
 | tea-tray-candle | Visit page, beside "Send us a message" | None |
