@@ -16,10 +16,14 @@
   "send_email": [{ "name": "EMAIL" }],
   // Form submissions and newsletter sign-ups (namespace "serenive-site-forms" in the Me² account).
   "kv_namespaces": [{ "binding": "FORMS", "id": "d01e8fe1a22e400cb4457d18e3da31bd" }],
+  // TURNSTILE_SITE_KEY is the public key of the Turnstile widget "Serenive website forms" (Me²
+  // account). Its secret is the Worker secret TURNSTILE_SECRET_KEY, never in this file. With either
+  // one missing the Worker skips the Turnstile check. Locally, .dev.vars swaps in test keys.
   "vars": {
     "CONTACT_TO": "hello@serenive.com.au",
     "FROM_ADDRESS": "website@mail.serenive.com.au",
-    "FROM_NAME": "Serenive website"
+    "FROM_NAME": "Serenive website",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGm96eU4UKav5YYK"
   },
   "observability": { "enabled": true },
   // Branch previews (Workers Builds runs `wrangler preview` on non-main branches).
@@ -32,7 +36,8 @@
     "vars": {
       "CONTACT_TO": "hello@serenive.com.au",
       "FROM_ADDRESS": "website@mail.serenive.com.au",
-      "FROM_NAME": "Serenive website"
+      "FROM_NAME": "Serenive website",
+      "TURNSTILE_SITE_KEY": "0x4AAAAAAGm96eU4UKav5YYK"
     }
   }
 }
