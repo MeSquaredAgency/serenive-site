@@ -213,9 +213,21 @@ Every submission is also written to the KV namespace `serenive-site-forms` (Me²
 list moves to an email platform. Export subscribers from the Cloudflare dashboard (Storage & Databases
 → KV) or with `npx wrangler kv key list --namespace-id d01e8fe1a22e400cb4457d18e3da31bd --prefix subscriber:`.
 
-Spam handling, in order: same-origin check, a honeypot field (`website`), a three-second minimum fill
-time (the `t` field the script adds), and six submissions an hour per address. Spam gets a quiet
-"ok". If it ever becomes a problem, Cloudflare Turnstile is the next step.
+Spam handling, in order: same-origin check, a honeypot field (`website`), a timestamp the page's
+script adds (`t`: posts without one, or sent within three seconds, are dropped), a Cloudflare
+Turnstile check, and six submissions an hour per address. Honeypot and timer catches get a quiet
+"ok"; a failed Turnstile check gets a message asking the visitor to try again or call.
+
+**Turnstile.** The widget is "Serenive website forms" in the Me² Cloudflare account (Turnstile),
+in Managed mode, allowed on `serenive.com.au` and `mesquared-site.workers.dev` (branch previews).
+Its site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc`; its secret is the Worker secret
+`TURNSTILE_SECRET_KEY` (`npx wrangler secret put TURNSTILE_SECRET_KEY`). The Worker only checks
+Turnstile when both are set, and `GET /api/form-config` tells the page whether to show the widget,
+so removing either key switches it off cleanly. The widget is invisible for most visitors and only
+shows a "Verify you are human" box when Cloudflare isn't sure; it sits above the Send button on the
+Visit page and under the sign-up forms. The Worker checks the token's action (`contact` or
+`newsletter`) and hostname. If the site moves to another domain, add it to the widget's hostnames.
+Locally, copy `.dev.vars.example` to `.dev.vars` to use Cloudflare's test keys.
 
 Settings live in `wrangler.jsonc` under `vars` (`CONTACT_TO`, `FROM_ADDRESS`, `FROM_NAME`).
 

@@ -12,7 +12,12 @@
    sending ever fails.
 
    Spam handling, in order: same-origin check, a honeypot field people never see, a minimum
-   fill time, and a per-address hourly limit. Spam gets a quiet "ok" so bots learn nothing.
+   fill time, a Cloudflare Turnstile check, and a per-address hourly limit. Bots caught by the
+   honeypot or the timer get a quiet "ok" so they learn nothing.
+
+   Turnstile is on when the Worker has both TURNSTILE_SITE_KEY (a var in wrangler.jsonc) and
+   TURNSTILE_SECRET_KEY (a Worker secret). GET /api/form-config tells the page's script which
+   site key to render; with either key missing the forms work as before, without the widget.
 
    Retired files: a tab opened before a deploy can still ask for a photo that has since been
    renamed or removed. src/retired-assets.js maps each old address to its replacement, which
@@ -24,10 +29,15 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MIN_FILL_MS = 3000;
 const HOURLY_LIMIT = 6;
 const KEEP_SUBMISSIONS_FOR = 60 * 60 * 24 * 90; // seconds: 90 days
+const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const ACTIONS = { '/api/contact': 'contact', '/api/newsletter': 'newsletter' };
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/form-config') {
+      return json({ turnstile: turnstileOn(env) ? env.TURNSTILE_SITE_KEY : null }, 200, { 'Cache-Control': 'public, max-age=300' });
+    }
     if (url.pathname === '/api/contact' || url.pathname === '/api/newsletter') {
       return handleForm(request, env, url);
     }
@@ -68,11 +78,23 @@ async function handleForm(request, env, url) {
   const fields = await readFields(request);
   if (!fields) return json({ ok: false, error: 'Bad request' }, 400);
 
-  // Bot checks. A filled honeypot or an instant submit gets a quiet success.
-  const tooFast = Number(fields.t) > 0 && Date.now() - Number(fields.t) < MIN_FILL_MS;
-  if (fields.website || tooFast) return json({ ok: true });
+  // Bot checks. A filled honeypot, a missing timestamp or an instant submit gets a quiet success.
+  // The timestamp is added by the page's script and the forms can only be sent through it, so a
+  // post without one never came from a person using the page.
+  const stamp = Number(fields.t);
+  if (fields.website || !(stamp > 0) || Date.now() - stamp < MIN_FILL_MS) return json({ ok: true });
 
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+
+  if (turnstileOn(env)) {
+    const check = await verifyTurnstile(env, fields['cf-turnstile-response'], ip, ACTIONS[url.pathname], url.hostname);
+    if (!check.ok) {
+      return json({ ok: false, error: check.retry
+        ? 'We couldn’t check the form just now. Please try again in a moment, or call us on 08\u00a08182\u00a04682.'
+        : 'Please wait for the security check under the form to finish, then send again. If it won’t finish, call us on 08\u00a08182\u00a04682.' }, check.retry ? 503 : 400);
+    }
+  }
+
   if (await overLimit(env.FORMS, ip)) {
     return json({ ok: false, error: 'Too many messages from this connection. Please try again in an hour, or call us.' }, 429);
   }
@@ -138,6 +160,45 @@ async function newsletter(email, meta, env) {
     });
   }
   return json({ ok: true });
+}
+
+/* ---- Turnstile ---- */
+
+function turnstileOn(env) {
+  return Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY);
+}
+
+// Asks Cloudflare whether the token is real, unused, for this site and for this form.
+// Returns { ok } or { ok: false, retry } where retry means Cloudflare couldn't be reached.
+async function verifyTurnstile(env, token, ip, action, hostname) {
+  token = String(token || '');
+  if (!token || token.length > 2048) return { ok: false };
+  const body = new FormData();
+  body.append('secret', env.TURNSTILE_SECRET_KEY);
+  body.append('response', token);
+  if (ip !== 'unknown') body.append('remoteip', ip);
+  body.append('idempotency_key', crypto.randomUUID());
+  let result;
+  for (let attempt = 0; attempt < 2 && !result; attempt++) {
+    try {
+      const res = await fetch(SITEVERIFY, { method: 'POST', body });
+      if (res.ok) result = await res.json();
+    } catch (e) {
+      console.error('Turnstile siteverify failed', e.message);
+    }
+  }
+  if (!result) return { ok: false, retry: true };
+  if (!result.success) {
+    console.log('Turnstile rejected', JSON.stringify(result['error-codes'] || []));
+    return { ok: false, retry: (result['error-codes'] || []).includes('internal-error') };
+  }
+  // Test keys answer with action and hostname set to their own values, so only compare real ones.
+  const testKey = String(env.TURNSTILE_SITE_KEY).startsWith('1x0000');
+  if (!testKey && (result.action !== action || result.hostname !== hostname)) {
+    console.log('Turnstile mismatch', result.action, result.hostname);
+    return { ok: false };
+  }
+  return { ok: true };
 }
 
 /* ---- helpers ---- */

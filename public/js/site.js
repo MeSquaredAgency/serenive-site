@@ -84,7 +84,43 @@
   }
 
   /* Forms post to the Worker named in data-endpoint (src/worker.js). A hidden timestamp lets the
-     Worker ignore instant, scripted submits. Without an endpoint the form shows a preview message. */
+     Worker ignore instant, scripted submits. Without an endpoint the form shows a preview message.
+
+     Cloudflare Turnstile: when the Worker has keys set, /api/form-config returns the site key and
+     each form gets a Turnstile check. It runs quietly in the background and only shows itself when
+     Cloudflare wants the visitor to tick a box. The script loads when a form comes near the screen
+     or gets focus, so pages stay light for people who never use the forms. */
+  var forms = [].filter.call(document.querySelectorAll('form[data-form]'), function (f) { return f.hasAttribute('data-endpoint'); });
+  var turnstileReady = null; // Promise of the turnstile object, or of null when it is off
+  function loadTurnstile() {
+    if (turnstileReady) return turnstileReady;
+    turnstileReady = fetch('/api/form-config', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (cfg) {
+        if (!cfg || !cfg.turnstile) return null;
+        return new Promise(function (resolve, reject) {
+          window.sereniveTurnstileLoaded = function () { resolve({ api: window.turnstile, siteKey: cfg.turnstile }); };
+          var s = document.createElement('script');
+          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=sereniveTurnstileLoaded';
+          s.async = true; s.defer = true;
+          s.onerror = function () { reject(new Error('turnstile')); };
+          document.head.appendChild(s);
+        });
+      })
+      .catch(function (err) { return err && err.message === 'turnstile' ? { failed: true } : null; });
+    return turnstileReady;
+  }
+  if (forms.length) {
+    var wake = function () { loadTurnstile(); };
+    if ('IntersectionObserver' in window) {
+      var near = new IntersectionObserver(function (entries) {
+        if (entries.some(function (e) { return e.isIntersecting; })) { near.disconnect(); wake(); }
+      }, { rootMargin: '600px 0px' });
+      forms.forEach(function (f) { near.observe(f); });
+    } else { wake(); }
+    forms.forEach(function (f) { f.addEventListener('focusin', wake, { once: true }); });
+  }
+
   [].forEach.call(document.querySelectorAll('form[data-form]'), function (form) {
     var note = form.querySelector('.form-note') || (form.nextElementSibling && form.nextElementSibling.classList.contains('form-note') ? form.nextElementSibling : null);
     var button = form.querySelector('[type="submit"]');
@@ -96,6 +132,49 @@
       note.textContent = text;
       note.classList.toggle('is-error', !!isError);
     }
+
+    // Turnstile state for this form: a single-use token, and anyone waiting for one.
+    var widget = null, token = '', waiting = [];
+    function tokenArrived(t) { token = t; waiting.splice(0).forEach(function (fn) { fn(t); }); }
+    function setUpTurnstile(ts) {
+      if (!ts || ts.failed || widget !== null) return ts;
+      var box = document.createElement('div');
+      box.className = 'turnstile full';
+      // Above the send button where the form has one on its own row, otherwise under the form.
+      var spot = form.querySelector('.actions') || note;
+      if (spot && spot.parentNode) spot.parentNode.insertBefore(box, spot); else form.appendChild(box);
+      widget = ts.api.render(box, {
+        sitekey: ts.siteKey,
+        action: (form.getAttribute('data-endpoint') || '').split('/').pop(),
+        appearance: 'interaction-only',
+        theme: 'light',
+        size: 'flexible',
+        'response-field': false,
+        callback: function (t) { box.classList.remove('is-shown'); tokenArrived(t); },
+        'before-interactive-callback': function () { box.classList.add('is-shown'); },
+        'expired-callback': function () { token = ''; },
+        'error-callback': function () { token = ''; return false; }
+      });
+      return ts;
+    }
+    if (form.hasAttribute('data-endpoint')) loadTurnstile().then(setUpTurnstile);
+    // Resolves with a token, '' when Turnstile is off, or null when it couldn't load or finish.
+    function getToken() {
+      return loadTurnstile().then(setUpTurnstile).then(function (ts) {
+        if (!ts) return '';
+        if (ts.failed) return null;
+        if (token) return token;
+        return new Promise(function (resolve) {
+          var timer = setTimeout(function () { resolve(null); }, 30000);
+          waiting.push(function (t) { clearTimeout(timer); resolve(t); });
+        });
+      });
+    }
+    function spendToken() {
+      token = '';
+      if (widget !== null && window.turnstile) window.turnstile.reset(widget);
+    }
+
     var busy = false;
     form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -106,7 +185,13 @@
       busy = true;
       if (button) { button.disabled = true; button.setAttribute('aria-disabled', 'true'); }
       say('Sending…');
-      fetch(endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } })
+      getToken()
+        .then(function (t) {
+          if (t === null) throw new Error('The security check didn’t finish. Please try again, or call us on 08 8182 4682.');
+          var body = new FormData(form);
+          if (t) body.append('cf-turnstile-response', t);
+          return fetch(endpoint, { method: 'POST', body: body, headers: { Accept: 'application/json' } });
+        })
         .then(function (r) { return r.json().then(function (data) { return { ok: r.ok && data.ok, data: data }; }); })
         .then(function (res) {
           if (!res.ok) throw new Error(res.data && res.data.error);
@@ -118,6 +203,7 @@
           say((err && err.message) || 'That didn’t go through. Please try again, or email hello@serenive.com.au.', true);
         })
         .then(function () {
+          spendToken();
           busy = false;
           if (button) { button.disabled = false; button.removeAttribute('aria-disabled'); }
         });
