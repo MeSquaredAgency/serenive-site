@@ -1,7 +1,7 @@
 /* Serenive Beauty & Spa — the Worker behind the site.
 
    Static files in /public are served by Cloudflare's asset handling. This script only sees
-   requests that no file answers, which in practice means the two form endpoints:
+   requests that no file answers: the two form endpoints, retired files and missing files.
 
      POST /api/contact     the Visit page's contact form → an email to the spa
      POST /api/newsletter  the sign-up forms → stored in KV, and an email to the spa
@@ -17,7 +17,13 @@
 
    Turnstile is on when the Worker has both TURNSTILE_SITE_KEY (a var in wrangler.jsonc) and
    TURNSTILE_SECRET_KEY (a Worker secret). GET /api/form-config tells the page's script which
-   site key to render; with either key missing the forms work as before, without the widget. */
+   site key to render; with either key missing the forms work as before, without the widget.
+
+   Retired files: a tab opened before a deploy can still ask for a photo that has since been
+   renamed or removed. src/retired-assets.js maps each old address to its replacement, which
+   is served in its place so the old page shows a picture instead of a broken image. */
+
+import { RETIRED_ASSETS } from './retired-assets.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MIN_FILL_MS = 3000;
@@ -35,9 +41,32 @@ export default {
     if (url.pathname === '/api/contact' || url.pathname === '/api/newsletter') {
       return handleForm(request, env, url);
     }
-    return env.ASSETS.fetch(request);
+    return serveAsset(request, env, url);
   },
 };
+
+async function serveAsset(request, env, url) {
+  const replacement = RETIRED_ASSETS[url.pathname];
+  if (replacement && (request.method === 'GET' || request.method === 'HEAD')) {
+    const res = await env.ASSETS.fetch(new Request(new URL(replacement, url), request));
+    if (res.ok) {
+      // Cache for a day, not a year, so the mapping can still be changed.
+      const out = new Response(res.body, res);
+      out.headers.set('Cache-Control', 'public, max-age=86400');
+      return out;
+    }
+  }
+
+  const res = await env.ASSETS.fetch(request);
+  if (res.status === 404) {
+    // Never let a browser keep a "not found" for a file address: if the file is added later,
+    // the next visit should see it.
+    const out = new Response(res.body, res);
+    out.headers.set('Cache-Control', 'no-store');
+    return out;
+  }
+  return res;
+}
 
 async function handleForm(request, env, url) {
   if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405, { Allow: 'POST' });

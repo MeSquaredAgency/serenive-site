@@ -6,6 +6,14 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   X-Frame-Options: SAMEORIGIN
 
+# Caching, and why nothing breaks after a deploy:
+# - Pages (HTML) get Cloudflare's default, "public, max-age=0, must-revalidate": the browser
+#   checks for a new copy on every visit, so a deploy shows up straight away.
+# - CSS and JS keep their names between deploys, so they revalidate too. An unchanged file
+#   costs a quick "304 Not Modified", and a new page never runs with an old stylesheet.
+# - Images, logos and fonts are cached for a year. Give a changed file a new name, and when a
+#   file is renamed or removed, add the old name to src/retired-assets.js so pages left open
+#   from before the deploy still get a picture. `npm run check` catches anything missed.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
@@ -14,7 +22,7 @@
   Access-Control-Allow-Origin: *
 
 /css/*
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=0, must-revalidate
 
 /js/*
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=0, must-revalidate

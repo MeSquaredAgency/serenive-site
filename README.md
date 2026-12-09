@@ -7,7 +7,9 @@ The website for Serenive Beauty & Spa, built from the Serenive design pack. It's
 public/          the website, served as-is
   _headers       response headers (includes the pre-launch noindex)
   404.html       branded not-found page
-src/worker.js    the Worker behind the contact and newsletter forms
+src/worker.js    the Worker behind the forms, and the fallback for retired files
+src/retired-assets.js  old file addresses and what to serve instead
+scripts/check-assets.mjs  `npm run check`: finds broken image and page references
 wrangler.jsonc   Cloudflare Worker config (assets, email and KV bindings)
 package.json     pins Wrangler, the Cloudflare CLI
 ```
@@ -102,6 +104,23 @@ from Unsplash, graded toward the brand palette. Sources are listed in
 `public/assets/photos/CREDITS.md`. Several slots share a file (the gift card and the Instagram grid
 reuse stand-ins), so when swapping a photo, give it a new name and update the references for that
 slot rather than overwriting a file another slot uses.
+
+## Changing files without breaking open pages
+
+Pages revalidate on every visit, but a phone can keep a tab open for days, and it only asks for
+each photo as the visitor scrolls to it. If a deploy has removed that photo in the meantime, the old
+page shows a broken image. To stop that:
+
+- **Never overwrite or reuse a name** in `public/assets/`. Files there are cached for a year, so a
+  changed photo needs a new file name.
+- **When you rename or delete a file** in `public/assets/`, add a line to `src/retired-assets.js`
+  pointing the old address at its replacement. The Worker serves the replacement in its place.
+- **Run `npm run check` before pushing.** It fails if any page, stylesheet or the sitemap points at
+  a file that doesn't exist, or if a retired-assets entry is wrong, and it lists photos nothing uses.
+  GitHub runs it on every pull request.
+
+Caching is set in `public/_headers`: pages, CSS and JS revalidate on every visit (a quick
+"304 Not Modified" when nothing changed); images, logos and fonts are cached for a year.
 
 ## Swapping in photography
 
